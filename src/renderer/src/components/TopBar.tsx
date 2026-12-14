@@ -3,12 +3,15 @@ import type { SessionMeta, SessionStatus } from '../types'
 import { basename } from '../utils/path'
 import { IS_MAC } from '../utils/platform'
 import { isRtlText as isRtl } from '../../../shared/bidi'
+import { describeModel, formatModel, type SessionModelInfo } from '../../../shared/claudeSession'
 
 interface Props {
   session: SessionMeta | null
   lastPrompt?: string | null
   lastPromptTs?: number | null
   status?: SessionStatus
+  /** What the session last answered on. null until Claude has replied in it. */
+  model?: SessionModelInfo | null
   onClearPromptHistory?: () => void
   view: 'terminal' | 'dashboard' | 'stats'
   onToggleView: () => void
@@ -19,6 +22,7 @@ export function TopBar({
   lastPrompt,
   lastPromptTs,
   status,
+  model,
   onClearPromptHistory,
   view,
   onToggleView
@@ -98,6 +102,15 @@ export function TopBar({
         <>
           <span className="top-bar-sep">·</span>
           <span className="top-bar-branch">⎇ {branch}</span>
+        </>
+      )}
+      {model && (
+        <>
+          <span className="top-bar-sep">·</span>
+          <span className="top-bar-model" title={describeModel(model)}>
+            {formatModel(model.model)}
+            {model.effort && <span className="top-bar-effort">{model.effort}</span>}
+          </span>
         </>
       )}
       <button

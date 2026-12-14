@@ -674,6 +674,28 @@ export class TmuxManager extends EventEmitter {
     })
   }
 
+  /**
+   * Pane pids per tmux session name, for callers that need to look at what a
+   * pane runs beyond tmux's own #{pane_current_command}. Empty when tmux
+   * can't be asked.
+   */
+  async getPanePids(): Promise<Map<string, number[]>> {
+    const out = new Map<string, number[]>()
+    try {
+      const panes = await tmux('list-panes', '-a', '-F', '#{session_name}\t#{pane_pid}')
+      for (const line of panes.split('\n')) {
+        const [name, pid] = line.split('\t')
+        if (!name || !Number(pid)) continue
+        const list = out.get(name) ?? []
+        list.push(Number(pid))
+        out.set(name, list)
+      }
+    } catch {
+      /* no tmux server */
+    }
+    return out
+  }
+
   getStatuses(): Record<string, SessionStatus> {
     const out: Record<string, SessionStatus> = {}
     for (const [id, status] of this.lastEmittedStatus) out[id] = status

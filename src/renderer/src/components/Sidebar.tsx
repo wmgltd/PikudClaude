@@ -5,6 +5,7 @@ import {
   STALE_SESSION_MS,
   type SessionVitals
 } from '../../../shared/vitals'
+import type { ClaudeAccount } from '../../../shared/claudeSession'
 import type { SessionMeta, SessionStatus } from '../types'
 import { basename } from '../utils/path'
 import { IS_MAC } from '../utils/platform'
@@ -26,6 +27,8 @@ interface Props {
   promptHistory: Record<string, Array<{ text: string; ts: number }>>
   unseen: Set<string>
   needsAttention: Set<string>
+  /** Account Claude Code is signed in to. null when signed out or unknown. */
+  account: ClaudeAccount | null
   bookmarksOpen: boolean
   conversationOpen: boolean
   view: 'terminal' | 'dashboard' | 'stats'
@@ -51,6 +54,7 @@ export function Sidebar({
   promptHistory,
   unseen,
   needsAttention,
+  account,
   bookmarksOpen,
   conversationOpen,
   view,
@@ -530,6 +534,22 @@ export function Sidebar({
             : 'no active 5-hour usage block'
         }
       >
+        {account && (
+          <div
+            className="account-row"
+            title={[
+              'Claude Code is signed in as',
+              account.email,
+              account.organization !== account.email ? account.organization : null,
+              account.plan ? `Plan: ${account.plan}` : null
+            ]
+              .filter(Boolean)
+              .join('\n')}
+          >
+            <span className="account-email">{account.email ?? account.organization}</span>
+            {account.plan && <span className="account-plan">{account.plan}</span>}
+          </div>
+        )}
         {usage ? (
           <>
             <div className="usage-row usage-headline">

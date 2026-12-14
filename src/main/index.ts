@@ -32,6 +32,7 @@ import {
 import { watchConversation } from './conversation'
 import { getMemoryPressure, startMemoryPressureSampling } from './systemHealth'
 import { getInstalledClaudeVersion } from './claudeVersion'
+import { getClaudeSessionInfo } from './claudeSession'
 import {
   recordPromptSent,
   recordStatusChange,
@@ -262,6 +263,16 @@ function wireIpc(): void {
     manager instanceof TmuxManager
       ? manager.restartClaude(id)
       : Promise.resolve({ id, ok: false, reason: 'not supported on this platform' })
+  )
+
+  // Model and effort each session last answered on, plus the signed-in
+  // account, for the top bar and the sidebar footer. Read from Claude Code's
+  // own files and cached by mtime, so the renderer can poll it.
+  ipcMain.handle('claude:get-session-info', () =>
+    getClaudeSessionInfo(
+      manager.list(),
+      manager instanceof TmuxManager ? () => manager.getPanePids() : undefined
+    )
   )
 
   ipcMain.handle('tmux:capture-live', (_e, id: string) => manager.captureLive(id))

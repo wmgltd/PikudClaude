@@ -4,6 +4,7 @@ import type { ActiveUsageBlock } from '../shared/usage'
 import type { SessionVitals } from '../shared/vitals'
 import type { ScreenCheckResult } from '../shared/screenSync'
 import type { ClaudeUpdateState, RestartResult } from '../shared/claudeVersion'
+import type { ClaudeSessionInfo } from '../shared/claudeSession'
 import type { IpcRendererEvent } from 'electron'
 
 interface SessionMeta {
@@ -119,6 +120,8 @@ const api = {
     ipcRenderer.invoke('claude:get-update-state'),
   restartClaudeSession: (id: string): Promise<RestartResult> =>
     ipcRenderer.invoke('claude:restart-session', id),
+  getClaudeSessionInfo: (): Promise<ClaudeSessionInfo> =>
+    ipcRenderer.invoke('claude:get-session-info'),
   captureLive: (id: string): Promise<string> => ipcRenderer.invoke('tmux:capture-live', id),
   captureScrollback: (id: string): Promise<string> =>
     ipcRenderer.invoke('tmux:capture-scrollback', id),

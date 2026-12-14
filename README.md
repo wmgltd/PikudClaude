@@ -74,6 +74,7 @@ Claude Code is great. Running half a dozen of them in different tmux windows is 
 
 - Create or import any existing tmux session
 - **Restart Claude Code after it updates itself.** When `claude` on disk is newer than what your sessions are running, a strip under the top bar offers to restart every idle session in place: exit, then `claude --resume` on the same conversation. Working or awaiting sessions are left alone. Also in the palette and the View menu.
+- **Model, effort and account always in view.** The top bar shows the model and effort level the active session last answered on; the sidebar footer shows which account Claude Code is signed in to, and its plan.
 - Bookmark current point in any session (`⌘B`)
 - Search inside the active terminal scrollback (`⌘F`)
 - Command palette (`⌘K`) and session-only switcher (`⌘P`)

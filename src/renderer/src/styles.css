@@ -96,6 +96,23 @@ input[type="text"]:focus {
 }
 .top-bar-cwd { color: #c0c0d0; }
 .top-bar-branch { color: #a78bfa; font-variant-numeric: tabular-nums; }
+/* no-drag: the bar is a window drag region, which swallows hover and with it
+   the tooltip carrying the full model id. */
+.top-bar-model {
+  color: #c0c0d0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  -webkit-app-region: no-drag;
+}
+.top-bar-effort {
+  padding: 0 5px;
+  border-radius: 3px;
+  background: rgba(167, 139, 250, 0.14);
+  color: #a78bfa;
+  font-size: 11px;
+  line-height: 16px;
+}
 .top-bar-sep { opacity: 0.4; }
 .top-bar-prompt-wrap {
   margin-left: auto;
@@ -360,6 +377,32 @@ input[type="text"]:focus {
   gap: 4px;
   -webkit-app-region: no-drag;
   user-select: none;
+}
+.sidebar-footer .account-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--border);
+}
+/* An address is LTR whatever the UI direction, and long ones must truncate
+   rather than push the plan badge out of a narrow sidebar. */
+.sidebar-footer .account-email {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: ltr;
+  color: #c0c0d0;
+}
+.sidebar-footer .account-plan {
+  flex-shrink: 0;
+  color: #a78bfa;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 .sidebar-footer .usage-row {
   display: flex;

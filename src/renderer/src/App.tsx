@@ -17,6 +17,7 @@ import { ConversationPanel } from './components/ConversationPanel'
 import { StallIndicator } from './components/StallIndicator'
 import { ClaudeUpdateBanner, requestClaudeRestart } from './components/ClaudeUpdateBanner'
 import { IS_MAC } from './utils/platform'
+import type { ClaudeSessionInfo } from '../../shared/claudeSession'
 import type { SessionMeta, SessionStatus, Settings } from './types'
 import { resolveTheme } from './types'
 
@@ -226,6 +227,36 @@ export function App(): JSX.Element {
       })
     }
   }, [activeId])
+
+  // Model + effort per session and the signed-in account. Main answers from an
+  // mtime cache, so a poll with nothing changed is a few stat() calls. Besides
+  // the timer it re-reads on a session switch and when the active session
+  // changes state: a reply that just finished is exactly when the model or
+  // effort can have changed. State is replaced only when the answer differs,
+  // so a quiet poll doesn't re-render the shell.
+  const [claudeInfo, setClaudeInfo] = useState<ClaudeSessionInfo>({ account: null, sessions: {} })
+  const activeStatus = activeId ? statuses[activeId] : undefined
+  useEffect(() => {
+    let alive = true
+    const refresh = (): void => {
+      if (document.hidden) return
+      window.api
+        .getClaudeSessionInfo()
+        .then((info) => {
+          if (!alive) return
+          setClaudeInfo((prev) => (JSON.stringify(prev) === JSON.stringify(info) ? prev : info))
+        })
+        .catch(() => undefined)
+    }
+    refresh()
+    const t = window.setInterval(refresh, 10_000)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      alive = false
+      window.clearInterval(t)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [activeId, activeStatus])
 
   // Detach sessions that just fell out of the mounted LRU: kills their
   // main-process pty + tmux:data IPC (the tmux session itself stays alive, so
@@ -844,6 +875,7 @@ export function App(): JSX.Element {
         lastPrompt={activeId ? promptHistory[activeId]?.[0]?.text ?? null : null}
         lastPromptTs={activeId ? promptHistory[activeId]?.[0]?.ts ?? null : null}
         status={activeId ? statuses[activeId] : undefined}
+        model={activeId ? claudeInfo.sessions[activeId] ?? null : null}
         view={view}
         onToggleView={() => setView((v) => (v === 'terminal' ? 'dashboard' : 'terminal'))}
         onClearPromptHistory={
@@ -867,6 +899,7 @@ export function App(): JSX.Element {
         promptHistory={promptHistory}
         unseen={unseen}
         needsAttention={needsAttention}
+        account={claudeInfo.account}
         view={view}
         onSetView={setView}
         onSelect={(id) => {
