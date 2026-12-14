@@ -40,7 +40,7 @@ interface CcusageBlock {
  */
 let cachedPath: string | null = null
 
-async function resolveUserPath(): Promise<string> {
+export async function resolveUserPath(): Promise<string> {
   if (cachedPath !== null) return cachedPath
 
   // Windows GUI apps inherit the user PATH from the registry on launch, so

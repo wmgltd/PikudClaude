@@ -15,6 +15,7 @@ import { Dashboard } from './components/Dashboard'
 import { StatsView } from './components/StatsView'
 import { ConversationPanel } from './components/ConversationPanel'
 import { StallIndicator } from './components/StallIndicator'
+import { ClaudeUpdateBanner, requestClaudeRestart } from './components/ClaudeUpdateBanner'
 import { IS_MAC } from './utils/platform'
 import type { SessionMeta, SessionStatus, Settings } from './types'
 import { resolveTheme } from './types'
@@ -436,6 +437,9 @@ export function App(): JSX.Element {
         case 'toggle-bookmarks':
           setShowBookmarks((v) => !v)
           break
+        case 'restart-claude-all':
+          requestClaudeRestart('all')
+          break
         case 'help':
           setSettingsInitialTab('shortcuts')
           setShowSettings(true)
@@ -803,6 +807,7 @@ export function App(): JSX.Element {
       setShowSettings(true)
     } },
     { id: 'settings', label: 'Settings', hint: '⌘,', run: () => setShowSettings(true) },
+    { id: 'restart-claude', label: 'Restart Claude Code in idle sessions', hint: '', run: () => requestClaudeRestart('all') },
     { id: 'bookmark', label: 'Bookmark current point', hint: '⌘B', run: () => {
       const id = activeIdRef.current
       if (!id) return
@@ -853,6 +858,7 @@ export function App(): JSX.Element {
             : undefined
         }
       />
+      <ClaudeUpdateBanner sessions={sessions} statuses={statuses} />
       <div className="app" style={{ gridTemplateColumns: gridCols }}>
       <Sidebar
         sessions={sessions}

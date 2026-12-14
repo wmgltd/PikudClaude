@@ -266,6 +266,19 @@ function soleJsonl(dir: string): string | null {
  * it can't confidently pick one — callers should then start a fresh session
  * rather than resume the wrong conversation.
  */
+/**
+ * Whether Claude has ever recorded a conversation for `cwd`. Decides between
+ * `claude --resume` (let the user pick) and a plain `claude` when a session is
+ * relaunched and its own JSONL can't be singled out.
+ */
+export function hasAnyConversation(cwd: string): boolean {
+  try {
+    return readdirSync(projectDir(cwd)).some((f) => f.endsWith('.jsonl'))
+  } catch {
+    return false
+  }
+}
+
 export function resolveClaudeSessionId(cwd: string, sessionId: string): string | null {
   const dir = projectDir(cwd)
   const chosen = pickJsonlByPromptMatch(dir, sessionId) ?? soleJsonl(dir)

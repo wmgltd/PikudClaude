@@ -14,7 +14,12 @@ import type {
 } from './types'
 import { loadSessions, saveSessions, loadCachedTmuxPath, saveCachedTmuxPath } from './store'
 import { appendErrorEntry } from './errorLog'
-import { resolveClaudeSessionId } from './conversation'
+import { hasAnyConversation, resolveClaudeSessionId } from './conversation'
+import {
+  buildRestartCommand,
+  parseClaudeVersion,
+  type RestartResult
+} from '../shared/claudeVersion'
 import { detectAwaiting, isShellCommand, pickRotation } from '../shared/paneState'
 import type { SessionVitals } from '../shared/vitals'
 import {
@@ -25,6 +30,24 @@ import {
 } from '../shared/screenSync'
 
 const execFileAsync = promisify(execFile)
+
+const wait = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
+
+/** Direct children of `ppid`, from one machine-wide `ps`. */
+async function childPids(ppid: number): Promise<number[]> {
+  if (!ppid) return []
+  try {
+    const { stdout } = await execFileAsync('/bin/ps', ['-Ao', 'pid=,ppid='])
+    const out: number[] = []
+    for (const line of stdout.split('\n')) {
+      const [pid, parent] = line.trim().split(/\s+/).map(Number)
+      if (pid && parent === ppid) out.push(pid)
+    }
+    return out
+  } catch {
+    return []
+  }
+}
 
 const KNOWN_TMUX_PATHS = [
   '/opt/homebrew/bin/tmux',
@@ -655,6 +678,108 @@ export class TmuxManager extends EventEmitter {
     const out: Record<string, SessionStatus> = {}
     for (const [id, status] of this.lastEmittedStatus) out[id] = status
     return out
+  }
+
+  /**
+   * Claude Code version each alive pane is running, as last polled (<=2s
+   * stale). null when the pane isn't a native Claude Code process: a shell, an
+   * npm-installed Claude (reports "node"), anything else.
+   */
+  getPaneVersions(): Record<string, string | null> {
+    const out: Record<string, string | null> = {}
+    for (const s of this.sessions) {
+      if (s.dead) continue
+      out[s.id] = parseClaudeVersion(this.paneCommandMap.get(s.id))
+    }
+    return out
+  }
+
+  // Target form matters: `=name` alone is a *session* target, which
+  // display-message and send-keys reject with "can't find pane". `=name:` is
+  // the exact-match session plus its active window/pane, which is what we want.
+  private async paneField(tmuxName: string, format: string): Promise<string> {
+    try {
+      return (await tmux('display-message', '-p', '-t', `=${tmuxName}:`, format)).trim()
+    } catch {
+      return ''
+    }
+  }
+
+  /**
+   * Exit Claude Code in one session and relaunch it on the same conversation.
+   * Claude Code's binary is fixed at launch, so after it self-updates every
+   * open session is stale until it is restarted. This is that restart.
+   *
+   * Refuses anything that isn't sitting idle: a 'working' session would lose
+   * the turn in flight, an 'awaiting' one has a question on screen the user
+   * hasn't answered. The caller surfaces those as skipped and can try again.
+   *
+   * The exit goes through Claude's own path, Ctrl-C twice, which is what a
+   * user would type, so it prints its summary and leaves the terminal clean.
+   * The presses are a beat apart (one chunk of two can register as one) and
+   * come in rounds, because a draft in the input box eats the first press.
+   * Only if that doesn't land does it fall back to SIGTERM on the process.
+   */
+  async restartClaude(id: string): Promise<RestartResult> {
+    const s = this.getSession(id)
+    if (!s || s.dead) return { id, ok: false, reason: 'session is not alive' }
+    const status = this.lastEmittedStatus.get(id)
+    if (status === 'working') return { id, ok: false, reason: 'Claude is working' }
+    if (status === 'awaiting') return { id, ok: false, reason: 'Claude is waiting for your answer' }
+    const atShell = async (): Promise<boolean> =>
+      isShellCommand(await this.paneField(s.tmuxName, '#{pane_current_command}'))
+    if (status === 'shell' || (await atShell())) {
+      return { id, ok: false, reason: 'Claude Code is not running here' }
+    }
+
+    const command = buildRestartCommand(
+      s.initialCommand,
+      resolveClaudeSessionId(s.cwd, s.id),
+      hasAnyConversation(s.cwd)
+    )
+    if (!command) {
+      return { id, ok: false, reason: `custom start command (${s.initialCommand})` }
+    }
+
+    let exited = false
+    for (let round = 0; round < 3 && !exited; round++) {
+      try {
+        await tmux('send-keys', '-t', `=${s.tmuxName}:`, 'C-c')
+        await wait(200)
+        await tmux('send-keys', '-t', `=${s.tmuxName}:`, 'C-c')
+      } catch {
+        return { id, ok: false, reason: 'tmux send-keys failed' }
+      }
+      for (let i = 0; i < 4 && !exited; i++) {
+        await wait(250)
+        exited = await atShell()
+      }
+    }
+    if (!exited) {
+      // A modal or a stuck TUI swallowed the keys. The pane shell's children
+      // are the Claude process (and whatever it forked); ask them to leave.
+      const panePid = Number(await this.paneField(s.tmuxName, '#{pane_pid}'))
+      for (const pid of await childPids(panePid)) {
+        try {
+          process.kill(pid, 'SIGTERM')
+        } catch {
+          /* already gone */
+        }
+      }
+      for (let i = 0; i < 12 && !exited; i++) {
+        await wait(250)
+        exited = await atShell()
+      }
+      if (!exited) return { id, ok: false, reason: 'could not exit Claude Code' }
+    }
+
+    try {
+      await tmux('send-keys', '-t', `=${s.tmuxName}:`, '-l', command)
+      await tmux('send-keys', '-t', `=${s.tmuxName}:`, 'Enter')
+    } catch {
+      return { id, ok: false, reason: 'could not type the relaunch command', command }
+    }
+    return { id, ok: true, command }
   }
 
   list(): SessionMeta[] {

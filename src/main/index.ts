@@ -31,6 +31,7 @@ import {
 } from './store'
 import { watchConversation } from './conversation'
 import { getMemoryPressure, startMemoryPressureSampling } from './systemHealth'
+import { getInstalledClaudeVersion } from './claudeVersion'
 import {
   recordPromptSent,
   recordStatusChange,
@@ -247,6 +248,21 @@ function wireIpc(): void {
   ipcMain.handle('tmux:get-statuses', () => manager.getStatuses())
 
   ipcMain.handle('tmux:get-vitals', () => manager.getVitals())
+
+  // Claude Code keeps running the binary it started with, so after it updates
+  // itself on disk every open session is stale until relaunched. The renderer
+  // compares the version on disk with what each pane reports and offers a
+  // one-click restart of the idle ones (tmux only; zellij has no equivalent).
+  ipcMain.handle('claude:get-update-state', async () => ({
+    installed: await getInstalledClaudeVersion(),
+    running: manager instanceof TmuxManager ? manager.getPaneVersions() : {}
+  }))
+
+  ipcMain.handle('claude:restart-session', (_e, id: string) =>
+    manager instanceof TmuxManager
+      ? manager.restartClaude(id)
+      : Promise.resolve({ id, ok: false, reason: 'not supported on this platform' })
+  )
 
   ipcMain.handle('tmux:capture-live', (_e, id: string) => manager.captureLive(id))
 
@@ -664,6 +680,11 @@ function buildAppMenu(): void {
         },
         { type: 'separator' },
         { label: 'Toggle Bookmarks Panel', click: () => send('toggle-bookmarks') },
+        { type: 'separator' },
+        {
+          label: 'Restart Claude Code in Idle Sessions',
+          click: () => send('restart-claude-all')
+        },
         { type: 'separator' },
         { role: 'reload' },
         { role: 'toggleDevTools' },
